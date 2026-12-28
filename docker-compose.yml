@@ -6,13 +6,18 @@ services:
     ports:
       - "8765:8080"
     volumes:
-      # Persistent config.json and custom template.xlsx (survives updates & migrations)
+      # Persistent config.json (per-provider API keys, model, Office/House) and custom template.xlsx
       # On TrueNAS SCALE, ensure this folder is writable by UID 568 / GID 568 (apps)
       - ./data:/data
     # Optional default settings (UI edits saved to /data/config.json take precedence)
     # environment:
+    #   - AI_PROVIDER=gemini          # gemini | openai | anthropic | custom
+    #   - AI_MODEL=gemini-4-hydrogen  # or gemini-helium, gpt-4.1-mini, claude-sonnet-4-5, etc.
     #   - GEMINI_API_KEY=
-    #   - GEMINI_MODEL=gemini-4-hydrogen
+    #   - OPENAI_API_KEY=
+    #   - ANTHROPIC_API_KEY=
+    #   - CUSTOM_BASE_URL=
+    #   - CUSTOM_API_KEY=
     #   - OFFICE_NAME=My Office
     #   - OFFICE_KEYWORDS=Work, Office
     #   - HOUSE_NAME=My Home

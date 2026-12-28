@@ -1,4 +1,5 @@
-// gemini-client.js — Gemini v1 Interactions REST API client (inline base64 + structured JSON).
+// gemini-client.js — Multi-provider AI client (routes via server /api/ai/analyze when available,
+// with direct browser Gemini v1/interactions fallback for static local mode).
 
 const INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1/interactions';
 
@@ -13,6 +14,26 @@ export function fileToBase64(file) {
     reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
     reader.readAsDataURL(file);
   });
+}
+
+async function callServerAnalyze({ task, file, mimeType }) {
+  const base64 = await fileToBase64(file);
+  const res = await fetch('api/ai/analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      task,
+      mimeType,
+      base64,
+      filename: file.name || '',
+    }),
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload?.error || `AI analysis error (${res.status})`);
+  }
+  return payload.data;
 }
 
 function extractOutputText(data) {
@@ -36,7 +57,7 @@ function extractOutputText(data) {
   throw new Error('Gemini response did not contain text output.');
 }
 
-async function callGeminiStructured({ apiKey, model, input, schema, retries = 3 }) {
+async function callGeminiDirect({ apiKey, model, input, schema, retries = 3 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('Please set your Gemini API key in Settings first.');
   }
@@ -95,14 +116,26 @@ async function callGeminiStructured({ apiKey, model, input, schema, retries = 3 
   throw lastErr || new Error('Gemini API request failed.');
 }
 
+function ensureStaticSupported(settings) {
+  if ((settings.provider || 'gemini') !== 'gemini') {
+    throw new Error('OpenAI, Claude, and Custom providers require the Docker container server (v1.3.0+). Switch back to Gemini for static browser-only mode.');
+  }
+}
+
 export async function analyzeWazeScreenshot(file, settings) {
-  const base64 = await fileToBase64(file);
   const mimeType = file.type || (file.name?.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
+
+  if (settings.serverStorage) {
+    return callServerAnalyze({ task: 'waze', file, mimeType });
+  }
+
+  ensureStaticSupported(settings);
+  const base64 = await fileToBase64(file);
 
   const prompt = [
     'You are reading a Waze mobile navigation screenshot for a Malaysian monthly mileage claim.',
     'Extract the following fields accurately:',
-    `1. destination_name: The destination company/place name shown in Waze. IMPORTANT: If the user manually edited/drew/typed a text annotation on top of the screenshot to name the company, prioritize that user-added company name. Strip trailing city/state like ", Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur" unless needed for clarity.`,
+    '1. destination_name: The destination company/place name shown in Waze. IMPORTANT: If the user manually edited/drew/typed a text annotation on top of the screenshot to name the company, prioritize that user-added company name. Strip trailing city/state like ", Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur" unless needed for clarity.',
     `2. is_office: true if the destination is "Work" or matches any of these office keywords: ${settings.officeKeywords || 'Work, Office'}.`,
     `3. is_house: true if the destination is "Home" or matches any of these house keywords: ${settings.houseKeywords || 'Home'}.`,
     '4. distance_km: Numeric distance in km shown on the Waze route card (e.g. "26 km" -> 26).',
@@ -127,7 +160,7 @@ export async function analyzeWazeScreenshot(file, settings) {
     required: ['destination_name', 'is_office', 'is_house', 'distance_km', 'departure_time', 'eta_time', 'duration_min', 'remark'],
   };
 
-  return callGeminiStructured({
+  return callGeminiDirect({
     apiKey: settings.apiKey,
     model: settings.model,
     input: [
@@ -139,9 +172,16 @@ export async function analyzeWazeScreenshot(file, settings) {
 }
 
 export async function analyzeParkingFile(file, settings) {
-  const base64 = await fileToBase64(file);
   const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
   const mimeType = isPdf ? 'application/pdf' : (file.type || 'image/jpeg');
+
+  if (settings.serverStorage) {
+    const res = await callServerAnalyze({ task: 'parking', file, mimeType });
+    return Array.isArray(res?.receipts) ? res.receipts : [];
+  }
+
+  ensureStaticSupported(settings);
+  const base64 = await fileToBase64(file);
 
   const prompt = [
     'You are reading Malaysian car park receipt(s) (either a single photo or a multi-page PDF of receipts).',
@@ -178,7 +218,7 @@ export async function analyzeParkingFile(file, settings) {
     ? { type: 'document', data: base64, mime_type: 'application/pdf' }
     : { type: 'image', data: base64, mime_type: mimeType };
 
-  const res = await callGeminiStructured({
+  const res = await callGeminiDirect({
     apiKey: settings.apiKey,
     model: settings.model,
     input: [{ type: 'text', text: prompt }, mediaPart],
@@ -189,6 +229,12 @@ export async function analyzeParkingFile(file, settings) {
 }
 
 export async function analyzeTngPdf(file, settings) {
+  if (settings.serverStorage) {
+    const res = await callServerAnalyze({ task: 'tng_pdf', file, mimeType: 'application/pdf' });
+    return Array.isArray(res?.transactions) ? res.transactions : [];
+  }
+
+  ensureStaticSupported(settings);
   const base64 = await fileToBase64(file);
 
   const prompt = [
@@ -224,7 +270,7 @@ export async function analyzeTngPdf(file, settings) {
     required: ['transactions'],
   };
 
-  const res = await callGeminiStructured({
+  const res = await callGeminiDirect({
     apiKey: settings.apiKey,
     model: settings.model,
     input: [

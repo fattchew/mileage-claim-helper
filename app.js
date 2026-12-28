@@ -13,9 +13,62 @@ import { exportToMileageExcel } from './xlsx-patcher.js';
 
 const SETTINGS_KEY = 'mileage_claim_helper_settings_v1';
 
+const CUSTOM_MODEL_VALUE = '__custom__';
+
+const PROVIDER_PRESETS = {
+  gemini: {
+    label: 'Gemini API Key',
+    placeholder: 'AQ.Ab... or AIza...',
+    defaultModel: 'gemini-4-hydrogen',
+    models: [
+      { value: 'gemini-4-hydrogen', label: 'gemini-4-hydrogen (Recommended — balanced)' },
+      { value: 'gemini-helium', label: 'gemini-helium (High-efficiency reasoning & vision)' },
+      { value: 'gemini-4-neon', label: 'gemini-4-neon (Higher accuracy for blurry receipts)' },
+      { value: 'gemini-4-carbon', label: 'gemini-4-carbon (Max accuracy, slower)' },
+      { value: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (Fast & low cost)' },
+      { value: 'gemini-3.1-flash-lite', label: 'gemini-3.1-flash-lite (Ultra-fast, lowest cost)' },
+    ],
+  },
+  openai: {
+    label: 'OpenAI API Key',
+    placeholder: 'sk-...',
+    defaultModel: 'gpt-4.1-mini',
+    models: [
+      { value: 'gpt-4.1-mini', label: 'gpt-4.1-mini (Recommended — fast & accurate)' },
+      { value: 'gpt-4.1', label: 'gpt-4.1 (High accuracy)' },
+      { value: 'gpt-4o-mini', label: 'gpt-4o-mini (Low cost)' },
+      { value: 'gpt-4o', label: 'gpt-4o (Flagship multimodal)' },
+    ],
+  },
+  anthropic: {
+    label: 'Anthropic (Claude) API Key',
+    placeholder: 'sk-ant-...',
+    defaultModel: 'claude-sonnet-4-5',
+    models: [
+      { value: 'claude-sonnet-4-5', label: 'claude-sonnet-4-5 (Recommended)' },
+      { value: 'claude-haiku-4-5', label: 'claude-haiku-4-5 (Fast & low cost)' },
+      { value: 'claude-opus-4-5', label: 'claude-opus-4-5 (Max accuracy)' },
+    ],
+  },
+  custom: {
+    label: 'API Key (Optional for local servers)',
+    placeholder: 'Bearer token / API key (leave blank for Ollama)',
+    defaultModel: '',
+    models: [],
+  },
+};
+
 const DEFAULT_SETTINGS = {
-  apiKey: '',
+  provider: 'gemini',
   model: 'gemini-4-hydrogen',
+  apiKey: '',
+  apiKeys: {
+    gemini: '',
+    openai: '',
+    anthropic: '',
+    custom: '',
+  },
+  customBaseUrl: '',
   officeName: 'My Office',
   officeKeywords: 'Work, Office',
   houseName: 'My Home',
@@ -75,8 +128,14 @@ const el = {
   btnCloseSettings: document.getElementById('btnCloseSettings'),
   btnCancelSettings: document.getElementById('btnCancelSettings'),
   btnToggleKey: document.getElementById('btnToggleKey'),
+  setProvider: document.getElementById('setProvider'),
   setApiKey: document.getElementById('setApiKey'),
+  lblApiKey: document.getElementById('lblApiKey'),
   setModel: document.getElementById('setModel'),
+  customModelWrap: document.getElementById('customModelWrap'),
+  setCustomModel: document.getElementById('setCustomModel'),
+  customBaseUrlWrap: document.getElementById('customBaseUrlWrap'),
+  setCustomBaseUrl: document.getElementById('setCustomBaseUrl'),
   setOfficeName: document.getElementById('setOfficeName'),
   setOfficeKeywords: document.getElementById('setOfficeKeywords'),
   setHouseName: document.getElementById('setHouseName'),
@@ -91,12 +150,41 @@ const el = {
   btnCloseLightbox: document.getElementById('btnCloseLightbox'),
 };
 
+function normalizeSettings(raw) {
+  const obj = raw && typeof raw === 'object' ? raw : {};
+  const provider = PROVIDER_PRESETS[obj.provider] ? obj.provider : 'gemini';
+  const apiKeys = {
+    gemini: '',
+    openai: '',
+    anthropic: '',
+    custom: '',
+    ...(obj.apiKeys && typeof obj.apiKeys === 'object' ? obj.apiKeys : {}),
+  };
+  if (!obj.apiKeys && typeof obj.apiKey === 'string' && obj.apiKey) {
+    apiKeys[provider] = obj.apiKey;
+  } else if (typeof obj.apiKey === 'string' && obj.apiKey && !apiKeys[provider]) {
+    apiKeys[provider] = obj.apiKey;
+  }
+  const model = typeof obj.model === 'string' && obj.model.trim()
+    ? obj.model.trim()
+    : PROVIDER_PRESETS[provider].defaultModel;
+  return {
+    ...DEFAULT_SETTINGS,
+    ...obj,
+    provider,
+    model,
+    apiKeys,
+    apiKey: apiKeys[provider] || '',
+    customBaseUrl: typeof obj.customBaseUrl === 'string' ? obj.customBaseUrl.trim() : '',
+  };
+}
+
 function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+    return raw ? normalizeSettings(JSON.parse(raw)) : normalizeSettings(DEFAULT_SETTINGS);
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return normalizeSettings(DEFAULT_SETTINGS);
   }
 }
 
@@ -245,16 +333,26 @@ el.btnClearFiles.addEventListener('click', () => {
 // Analyze & Match
 el.btnAnalyze.addEventListener('click', async () => {
   hideBanner();
-  const needsGemini =
+  const provider = state.settings.provider || 'gemini';
+  const needsAi =
     state.wazeFiles.length > 0 ||
     state.parkingFiles.length > 0 ||
     (state.tngFile && state.tngFile.name.toLowerCase().endsWith('.pdf'));
 
-  if (needsGemini && !state.settings.apiKey.trim()) {
-    showBanner('Please enter your Gemini API key in Settings first.', 'warn');
-    openSettings();
-    return;
+  if (needsAi) {
+    if (provider === 'custom' && (!state.settings.customBaseUrl.trim() || !state.settings.model.trim())) {
+      showBanner('Please configure your Custom Base URL and Model ID in Settings first.', 'warn');
+      openSettings();
+      return;
+    }
+    if (provider !== 'custom' && !(state.settings.apiKey || '').trim()) {
+      showBanner(`Please enter your ${PROVIDER_PRESETS[provider]?.label || 'API key'} in Settings first.`, 'warn');
+      openSettings();
+      return;
+    }
   }
+
+  const aiSettings = { ...state.settings, serverStorage: state.serverStorage };
 
   el.btnAnalyze.disabled = true;
   try {
@@ -273,7 +371,7 @@ el.btnAnalyze.addEventListener('click', async () => {
         3,
         async (file) => {
           const ts = await extractImageTimestamp(file);
-          const ai = await analyzeWazeScreenshot(file, state.settings);
+          const ai = await analyzeWazeScreenshot(file, aiSettings);
           return {
             ...ai,
             fileDate: ts.date,
@@ -294,7 +392,7 @@ el.btnAnalyze.addEventListener('click', async () => {
     // 2. Analyze TnG PDF if applicable
     if (state.tngFile && state.tngFile.name.toLowerCase().endsWith('.pdf')) {
       setProgress((doneTasks / Math.max(1, totalTasks)) * 100, 'Reading Touch n Go PDF statement...');
-      const rawPdfTxns = await analyzeTngPdf(state.tngFile, state.settings);
+      const rawPdfTxns = await analyzeTngPdf(state.tngFile, aiSettings);
       state.tngTxns = normalizeTngPdfTransactions(rawPdfTxns);
       doneTasks++;
     }
@@ -305,7 +403,7 @@ el.btnAnalyze.addEventListener('click', async () => {
         state.parkingFiles,
         3,
         async (file) => {
-          const receipts = await analyzeParkingFile(file, state.settings);
+          const receipts = await analyzeParkingFile(file, aiSettings);
           const thumb = file.type.startsWith('image/') ? URL.createObjectURL(file) : null;
           return receipts.map((r) => ({ ...r, thumbnailUrl: thumb }));
         },
@@ -614,15 +712,72 @@ el.btnExport.addEventListener('click', async () => {
 });
 
 // Settings Dialog
+let draftApiKeys = { ...DEFAULT_SETTINGS.apiKeys };
+let draftProvider = 'gemini';
+
+function renderProviderFields(provider, preferredModel = '') {
+  const preset = PROVIDER_PRESETS[provider] || PROVIDER_PRESETS.gemini;
+  el.lblApiKey.textContent = preset.label;
+  el.setApiKey.placeholder = preset.placeholder;
+  el.setApiKey.value = draftApiKeys[provider] || '';
+  el.customBaseUrlWrap.classList.toggle('hidden', provider !== 'custom');
+
+  el.setModel.innerHTML = '';
+  for (const m of preset.models) {
+    const opt = document.createElement('option');
+    opt.value = m.value;
+    opt.textContent = m.label;
+    el.setModel.appendChild(opt);
+  }
+  const customOpt = document.createElement('option');
+  customOpt.value = CUSTOM_MODEL_VALUE;
+  customOpt.textContent = 'Custom model ID...';
+  el.setModel.appendChild(customOpt);
+
+  const match = preset.models.find((m) => m.value === preferredModel);
+  if (match) {
+    el.setModel.value = match.value;
+    el.setCustomModel.value = '';
+    el.customModelWrap.classList.add('hidden');
+  } else if (preferredModel || provider === 'custom') {
+    el.setModel.value = CUSTOM_MODEL_VALUE;
+    el.setCustomModel.value = preferredModel || '';
+    el.customModelWrap.classList.remove('hidden');
+  } else {
+    el.setModel.value = preset.defaultModel || CUSTOM_MODEL_VALUE;
+    el.setCustomModel.value = '';
+    el.customModelWrap.classList.toggle('hidden', el.setModel.value !== CUSTOM_MODEL_VALUE);
+  }
+}
+
 function openSettings() {
-  el.setApiKey.value = state.settings.apiKey;
-  el.setModel.value = state.settings.model;
+  draftProvider = state.settings.provider || 'gemini';
+  draftApiKeys = { ...DEFAULT_SETTINGS.apiKeys, ...(state.settings.apiKeys || {}) };
+  if (state.settings.apiKey && !draftApiKeys[draftProvider]) {
+    draftApiKeys[draftProvider] = state.settings.apiKey;
+  }
+  el.setProvider.value = draftProvider;
+  el.setCustomBaseUrl.value = state.settings.customBaseUrl || '';
+  renderProviderFields(draftProvider, state.settings.model || '');
   el.setOfficeName.value = state.settings.officeName;
   el.setOfficeKeywords.value = state.settings.officeKeywords;
   el.setHouseName.value = state.settings.houseName;
   el.setHouseKeywords.value = state.settings.houseKeywords;
   el.settingsDialog.showModal();
 }
+
+el.setProvider.addEventListener('change', () => {
+  // Preserve typed key for previous provider before switching
+  draftApiKeys[draftProvider] = el.setApiKey.value.trim();
+  draftProvider = el.setProvider.value;
+  renderProviderFields(draftProvider, PROVIDER_PRESETS[draftProvider]?.defaultModel || '');
+});
+
+el.setModel.addEventListener('change', () => {
+  const isCustom = el.setModel.value === CUSTOM_MODEL_VALUE;
+  el.customModelWrap.classList.toggle('hidden', !isCustom);
+  if (isCustom) el.setCustomModel.focus();
+});
 
 el.btnSettings.addEventListener('click', openSettings);
 el.btnCloseSettings.addEventListener('click', () => el.settingsDialog.close());
@@ -655,7 +810,7 @@ async function initServerConfig() {
 
     state.serverStorage = true;
     if (data.settings) {
-      state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+      state.settings = normalizeSettings(data.settings);
       saveSettings();
     }
     state.hasCustomTemplate = Boolean(data.hasCustomTemplate);
@@ -724,14 +879,29 @@ el.btnResetTemplate.addEventListener('click', async () => {
 
 el.settingsForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const nextSettings = {
-    apiKey: el.setApiKey.value.trim(),
-    model: el.setModel.value,
+  const provider = el.setProvider.value;
+  draftApiKeys[provider] = el.setApiKey.value.trim();
+  const selectedModel = el.setModel.value === CUSTOM_MODEL_VALUE
+    ? el.setCustomModel.value.trim()
+    : el.setModel.value;
+  const model = selectedModel || PROVIDER_PRESETS[provider]?.defaultModel || '';
+
+  if (provider === 'custom' && (!el.setCustomBaseUrl.value.trim() || !model)) {
+    showBanner('Custom provider requires both a Base URL and a Model ID.', 'warn');
+    return;
+  }
+
+  const nextSettings = normalizeSettings({
+    provider,
+    model,
+    apiKeys: { ...draftApiKeys },
+    apiKey: draftApiKeys[provider] || '',
+    customBaseUrl: el.setCustomBaseUrl.value.trim(),
     officeName: el.setOfficeName.value.trim() || DEFAULT_SETTINGS.officeName,
     officeKeywords: el.setOfficeKeywords.value.trim() || DEFAULT_SETTINGS.officeKeywords,
     houseName: el.setHouseName.value.trim() || DEFAULT_SETTINGS.houseName,
     houseKeywords: el.setHouseKeywords.value.trim() || DEFAULT_SETTINGS.houseKeywords,
-  };
+  });
 
   if (state.serverStorage) {
     try {
@@ -742,7 +912,7 @@ el.settingsForm.addEventListener('submit', async (e) => {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Save failed (${res.status})`);
-      state.settings = { ...DEFAULT_SETTINGS, ...(data.settings || nextSettings) };
+      state.settings = normalizeSettings(data.settings || nextSettings);
       saveSettings();
       el.settingsDialog.close();
       showBanner('Settings saved persistently to container volume (/data/config.json).', 'success');

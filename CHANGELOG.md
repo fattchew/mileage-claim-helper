@@ -4,6 +4,22 @@ All notable changes to **Mileage Claim Helper** (`fattchew/mileage-claim-helper`
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-28
+
+### Added
+- Multi-provider AI support routed server-side through `POST /api/ai/analyze` (zero browser CORS errors, API keys stay inside `/data/config.json`):
+  - **Google Gemini**: `gemini-4-hydrogen` *(default)*, `gemini-helium`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`
+  - **OpenAI (ChatGPT)**: `gpt-4.1-mini` *(default)*, `gpt-4.1`, `gpt-4o-mini`, `gpt-4o` (Responses API with strict JSON schema)
+  - **Anthropic (Claude)**: `claude-sonnet-4-5` *(default)*, `claude-haiku-4-5`, `claude-opus-4-5` (Messages API with image & PDF base64 blocks)
+  - **Custom OpenAI-Compatible**: any `http(s)://` Base URL + Model ID (e.g. Ollama, OpenRouter), with optional API key
+- **Custom Model ID** option in Settings for every provider so new models can be used immediately without rebuilding the image.
+- Separate saved API key slots per provider (`apiKeys.{gemini,openai,anthropic,custom}`), with automatic backwards-compatible migration from `v1.2.0` single `apiKey`.
+- Optional env defaults for `AI_PROVIDER`, `AI_MODEL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `CUSTOM_BASE_URL`, and `CUSTOM_API_KEY`.
+
+### Changed
+- Updated Gemini API key placeholder in Settings to `AQ.Ab... or AIza...`.
+- Kept static browser fallback for Gemini when running outside Docker (e.g. local `start.bat`).
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
