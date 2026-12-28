@@ -4,8 +4,8 @@ A lightweight, privacy-first web app that turns your monthly **Waze screenshots*
 
 - **Multi-Provider AI Support**: Choose **Google Gemini** (`gemini-4-hydrogen`, **`gemini-helium`**, `gemini-4-neon`, `gemini-4-carbon`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`), **OpenAI / ChatGPT** (`gpt-4.1-mini`, `gpt-4.1`, `gpt-4o-mini`, `gpt-4o`), **Anthropic / Claude** (`claude-sonnet-4-5`, `claude-haiku-4-5`, `claude-opus-4-5`), or any **Custom OpenAI-Compatible** endpoint (e.g. Ollama / OpenRouter) — plus a **Custom Model ID** field.
 - **Persistent volume storage (`/data`)**: Per-provider API keys, model choice, Office/House settings (`config.json`), and custom Excel templates (`template.xlsx`) are saved inside `/data`, surviving updates, recreates, and server migrations.
-- **Server-side AI proxy**: Vision/PDF calls route through the built-in Node.js 22 server (`POST /api/ai/analyze`) with zero browser CORS errors and zero npm dependencies.
-- **Hardened non-root container**: Runs as UID/GID **`568`** (`apps` on TrueNAS SCALE) on `node:22-alpine` (port **`8080`**) with strict security headers, CSP, offline bundled libraries (JSZip `3.10.1` + patched SheetJS CE `0.20.3`), and a built-in `/healthz` healthcheck.
+- **Server-side AI proxy**: Vision/PDF calls route through the built-in Node.js 24 server (`POST /api/ai/analyze`) with zero browser CORS errors and zero npm dependencies.
+- **Hardened non-root container**: Runs as UID/GID **`568`** (`apps` on TrueNAS SCALE) on `node:24-alpine` (port **`8080`**, unused `npm`/`yarn`/`corepack` stripped) with strict security headers, CSP, offline bundled libraries (JSZip `3.10.1` + patched SheetJS CE `0.20.3`), and a built-in `/healthz` healthcheck.
 
 ## Run from Docker Hub
 
@@ -74,7 +74,7 @@ Then open `http://<your-truenas-ip>:8765`, click **⚙ Settings**, and configure
 
 Back up your mounted `/data` folder (`config.json` and optional `template.xlsx`). To move to a new server, copy that folder over, mount it to `/data` (writable by UID `568`), and start the container — all settings and your custom template are immediately restored.
 
-> Versioned image tags (for example `fattchew/mileage-claim-helper:1.3.0`) are published alongside `:latest` for reproducible deployments.
+> Versioned image tags (for example `fattchew/mileage-claim-helper:1.3.1`) are published alongside `:latest` for reproducible deployments.
 
 ## Source Code
 
@@ -88,6 +88,7 @@ Released under **MIT No Attribution ([MIT-0](https://github.com/fattchew/mileage
 
 Full history: [CHANGELOG.md](https://github.com/fattchew/mileage-claim-helper/blob/main/CHANGELOG.md)
 
+- **v1.3.1 (2026-12-28)** — Security hardening: upgraded base image from `node:22-alpine` to **`node:24-alpine`**, added `apk upgrade --no-cache` for latest Alpine security patches, and stripped unused bundled `npm`/`yarn`/`corepack` to eliminate Critical base-image CVEs and shrink image size.
 - **v1.3.0 (2026-12-28)** — Added multi-provider AI support via server-side proxy (`POST /api/ai/analyze`): **Google Gemini** (`gemini-4-hydrogen`, `gemini-helium`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`), **OpenAI / ChatGPT**, **Anthropic / Claude**, **Custom OpenAI-Compatible** endpoints, Custom Model IDs, and per-provider saved API keys. Updated API key placeholder for `AQ.Ab...` keys.
 - **v1.2.0 (2026-12-28)** — Added persistent `/data` volume storage (`config.json` + custom `template.xlsx`) via a zero-dependency Node.js 22 HTTP server (`server.mjs`), optional environment variable defaults, TrueNAS UID `568` (`apps`) support, and `/healthz` healthcheck.
 - **v1.1.0 (2026-12-28)** — **Breaking:** switched to non-root container (port `80` → **`8080`**). Bundled patched SheetJS CE `0.20.3` & JSZip `3.10.1` offline, added CSP/security headers & `HEALTHCHECK`, scrubbed Excel template metadata, pinned GitHub Actions to commit SHAs, added monthly rebuilds, and enabled versioned Docker tags.

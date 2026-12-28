@@ -14,6 +14,6 @@ The container image and `vendor/` directory bundle the following third-party ope
 - **License**: Dual-licensed under MIT or GPLv3 (bundled under the **MIT License**) — https://raw.githubusercontent.com/Stuk/jszip/main/LICENSE.markdown
 - **Bundled dependency**: `pako` — MIT License (https://github.com/nodeca/pako/blob/main/LICENSE)
 
-## Base Container Image (`node:22-alpine`)
+## Base Container Image (`node:24-alpine`)
 - **Node.js**: MIT License — https://github.com/nodejs/node/blob/main/LICENSE
 - **Alpine Linux packages**: Respective upstream open-source licenses

@@ -1,6 +1,8 @@
-FROM node:22-alpine
+FROM node:24-alpine
 
-RUN addgroup -g 568 -S apps \
+RUN apk upgrade --no-cache \
+  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+  && addgroup -g 568 -S apps \
   && adduser -u 568 -S apps -G apps \
   && mkdir -p /app/public /data /licenses \
   && chown -R 568:568 /data \

@@ -4,6 +4,16 @@ All notable changes to **Mileage Claim Helper** (`fattchew/mileage-claim-helper`
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-28
+
+### Security
+- Upgraded base container image from `node:22-alpine` to **`node:24-alpine`** (Node.js 24 LTS).
+- Added `apk upgrade --no-cache` during build so Alpine system libraries always receive the latest security patches (including on monthly scheduled rebuilds).
+- Removed unused bundled package managers (`npm`, `npx`, `yarn`, `corepack`, and `/usr/local/lib/node_modules`) since `server.mjs` has zero npm dependencies, eliminating Critical/High base-image CVEs from unused tooling and reducing image size.
+
+### Changed
+- Updated `THIRD_PARTY_NOTICES.md` and `README.md` to reference `node:24-alpine`.
+
 ## [1.3.0] - 2026-12-28
 
 ### Added
