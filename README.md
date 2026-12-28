@@ -35,15 +35,9 @@ Then open `http://<your-truenas-ip>:8765`, click **⚙ Settings**, and enter:
 
 > Versioned image tags (for example `fattchew/mileage-claim-helper:1.1.0`) are published alongside `:latest` for reproducible deployments.
 
-## Auto-Publish to Docker Hub (GitHub Actions)
+## Source Code
 
-This repo includes `.github/workflows/docker-publish.yml`, which automatically builds and pushes a multi-arch (`linux/amd64`, `linux/arm64`) image to Docker Hub on every push to `main`, on `v*` release tags, and on a monthly security rebuild schedule:
-
-1. Create a **GitHub** repository and push this folder to `main`.
-2. In your GitHub repo, go to **Settings → Secrets and variables → Actions → New repository secret** and add:
-   - `DOCKERHUB_USERNAME`: your Docker Hub username
-   - `DOCKERHUB_TOKEN`: a Docker Hub Access Token (from **Docker Hub → Account Settings → Personal access tokens**, with Read & Write permissions)
-3. Push any commit to `main` (or push a tag like `v1.1.0`, or click **Actions → Build and Push Docker Image → Run workflow**).
+GitHub repository: https://github.com/fattchew/mileage-claim-helper
 
 ## Changelog
 
