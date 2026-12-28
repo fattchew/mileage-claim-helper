@@ -39,6 +39,10 @@ Then open `http://<your-truenas-ip>:8765`, click **⚙ Settings**, and enter:
 
 GitHub repository: https://github.com/fattchew/mileage-claim-helper
 
+## License
+
+Released under **MIT No Attribution ([MIT-0](https://github.com/fattchew/mileage-claim-helper/blob/main/LICENSE))** — free to use, modify, redistribute, and use commercially with no restrictions and no attribution required. Bundled third-party libraries remain under their original permissive licenses; see [THIRD_PARTY_NOTICES.md](https://github.com/fattchew/mileage-claim-helper/blob/main/THIRD_PARTY_NOTICES.md).
+
 ## Changelog
 
 Full history: [CHANGELOG.md](https://github.com/fattchew/mileage-claim-helper/blob/main/CHANGELOG.md)

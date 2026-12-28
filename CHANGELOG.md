@@ -4,6 +4,13 @@ All notable changes to **Mileage Claim Helper** (`fattchew/mileage-claim-helper`
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Released under **MIT No Attribution (`MIT-0`)** in `LICENSE` for unrestricted personal and commercial use with no attribution required.
+- Added `THIRD_PARTY_NOTICES.md` documenting bundled permissive licenses (SheetJS CE `0.20.3`, JSZip `3.10.1`, `pako`, and `nginxinc/nginx-unprivileged:alpine`).
+- Bundled `LICENSE` and `THIRD_PARTY_NOTICES.md` at `/licenses/` inside the container image and set `org.opencontainers.image.licenses=MIT-0`.
+
 ## [1.1.0] - 2026-12-28
 
 ### Breaking Changes
