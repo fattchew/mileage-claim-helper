@@ -24,6 +24,8 @@ const DEFAULT_SETTINGS = {
 
 const state = {
   settings: loadSettings(),
+  serverStorage: false,
+  hasCustomTemplate: false,
   customTemplateBuffer: null,
   customTemplateName: '',
   wazeFiles: [],      // File/Blob objects with .name
@@ -81,6 +83,8 @@ const el = {
   setHouseKeywords: document.getElementById('setHouseKeywords'),
   setTemplateFile: document.getElementById('setTemplateFile'),
   templateStatus: document.getElementById('templateStatus'),
+  btnResetTemplate: document.getElementById('btnResetTemplate'),
+  storageNote: document.getElementById('storageNote'),
   lightboxDialog: document.getElementById('lightboxDialog'),
   lightboxTitle: document.getElementById('lightboxTitle'),
   lightboxImg: document.getElementById('lightboxImg'),
@@ -583,8 +587,9 @@ el.btnExport.addEventListener('click', async () => {
   try {
     let tplBuf = state.customTemplateBuffer;
     if (!tplBuf) {
-      const res = await fetch('templates/MILEAGE%20CLAIM.xlsx');
-      if (!res.ok) throw new Error('Could not load built-in templates/MILEAGE CLAIM.xlsx');
+      const tplUrl = state.serverStorage ? 'api/template' : 'templates/MILEAGE%20CLAIM.xlsx';
+      const res = await fetch(tplUrl);
+      if (!res.ok) throw new Error(`Could not load Excel template (${res.status})`);
       tplBuf = await res.arrayBuffer();
     }
 
@@ -629,17 +634,97 @@ el.btnToggleKey.addEventListener('click', () => {
   el.btnToggleKey.textContent = isPass ? 'Hide' : 'Show';
 });
 
+function updateTemplateStatusUI() {
+  if (state.hasCustomTemplate && state.customTemplateName) {
+    el.templateStatus.textContent = state.serverStorage
+      ? `Saved in container volume: ${state.customTemplateName}`
+      : `Using custom template: ${state.customTemplateName}`;
+    el.btnResetTemplate.classList.remove('hidden');
+  } else {
+    el.templateStatus.innerHTML = 'Using built-in template: <code>templates/MILEAGE CLAIM.xlsx</code>';
+    el.btnResetTemplate.classList.add('hidden');
+  }
+}
+
+async function initServerConfig() {
+  try {
+    const res = await fetch('api/config', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data?.storageMode !== 'server') return;
+
+    state.serverStorage = true;
+    if (data.settings) {
+      state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+      saveSettings();
+    }
+    state.hasCustomTemplate = Boolean(data.hasCustomTemplate);
+    state.customTemplateName = data.customTemplateName || '';
+
+    if (el.storageNote) {
+      el.storageNote.innerHTML = `Saved persistently in container volume (<code>${escapeHtml(data.dataDir || '/data')}/config.json</code>). Survives updates and migrations.`;
+    }
+    updateTemplateStatusUI();
+  } catch {
+    // Running in static/localStorage mode (e.g. start.bat) — keep browser defaults
+  }
+}
+
 el.setTemplateFile.addEventListener('change', async () => {
   const f = el.setTemplateFile.files?.[0];
   if (!f) return;
-  state.customTemplateBuffer = await f.arrayBuffer();
-  state.customTemplateName = f.name;
-  el.templateStatus.textContent = `Using custom template: ${f.name}`;
+  const buf = await f.arrayBuffer();
+
+  if (state.serverStorage) {
+    try {
+      const res = await fetch('api/template', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'X-Template-Name': encodeURIComponent(f.name),
+        },
+        body: buf,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
+      state.hasCustomTemplate = true;
+      state.customTemplateName = data.customTemplateName || f.name;
+      state.customTemplateBuffer = null; // Fetch persisted copy from /api/template
+      updateTemplateStatusUI();
+      showBanner(`Custom template "${state.customTemplateName}" saved to container volume.`, 'success');
+    } catch (err) {
+      showBanner(`Failed to save custom template: ${err.message}`, 'error');
+    }
+  } else {
+    state.customTemplateBuffer = buf;
+    state.hasCustomTemplate = true;
+    state.customTemplateName = f.name;
+    updateTemplateStatusUI();
+  }
+  el.setTemplateFile.value = '';
 });
 
-el.settingsForm.addEventListener('submit', (e) => {
+el.btnResetTemplate.addEventListener('click', async () => {
+  if (state.serverStorage) {
+    try {
+      const res = await fetch('api/template', { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Reset failed (${res.status})`);
+    } catch (err) {
+      showBanner(`Failed to reset template: ${err.message}`, 'error');
+      return;
+    }
+  }
+  state.customTemplateBuffer = null;
+  state.hasCustomTemplate = false;
+  state.customTemplateName = '';
+  updateTemplateStatusUI();
+  showBanner('Reset to built-in Excel template.', 'info');
+});
+
+el.settingsForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  state.settings = {
+  const nextSettings = {
     apiKey: el.setApiKey.value.trim(),
     model: el.setModel.value,
     officeName: el.setOfficeName.value.trim() || DEFAULT_SETTINGS.officeName,
@@ -647,9 +732,29 @@ el.settingsForm.addEventListener('submit', (e) => {
     houseName: el.setHouseName.value.trim() || DEFAULT_SETTINGS.houseName,
     houseKeywords: el.setHouseKeywords.value.trim() || DEFAULT_SETTINGS.houseKeywords,
   };
-  saveSettings();
-  el.settingsDialog.close();
-  showBanner('Settings saved.', 'success');
+
+  if (state.serverStorage) {
+    try {
+      const res = await fetch('api/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nextSettings),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Save failed (${res.status})`);
+      state.settings = { ...DEFAULT_SETTINGS, ...(data.settings || nextSettings) };
+      saveSettings();
+      el.settingsDialog.close();
+      showBanner('Settings saved persistently to container volume (/data/config.json).', 'success');
+    } catch (err) {
+      showBanner(`Failed to save settings: ${err.message}`, 'error');
+    }
+  } else {
+    state.settings = nextSettings;
+    saveSettings();
+    el.settingsDialog.close();
+    showBanner('Settings saved.', 'success');
+  }
 });
 
 // Lightbox Dialog
@@ -672,6 +777,8 @@ function escapeAttr(s) {
   return escapeHtml(s);
 }
 
-// Initial render
+// Initial render & load persistent server config if available
 updateFileBadges();
+updateTemplateStatusUI();
 renderAll();
+initServerConfig();

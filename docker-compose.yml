@@ -1,10 +1,19 @@
 services:
   mileage-claim-helper:
-    build: .
+    image: fattchew/mileage-claim-helper:latest
     container_name: mileage-claim-helper
+    restart: unless-stopped
     ports:
       - "8765:8080"
-    restart: unless-stopped
     volumes:
-      # Swap MILEAGE CLAIM.xlsx anytime without rebuilding the container
-      - ./templates:/usr/share/nginx/html/templates:ro
+      # Persistent config.json and custom template.xlsx (survives updates & migrations)
+      # On TrueNAS SCALE, ensure this folder is writable by UID 568 / GID 568 (apps)
+      - ./data:/data
+    # Optional default settings (UI edits saved to /data/config.json take precedence)
+    # environment:
+    #   - GEMINI_API_KEY=
+    #   - GEMINI_MODEL=gemini-4-hydrogen
+    #   - OFFICE_NAME=My Office
+    #   - OFFICE_KEYWORDS=Work, Office
+    #   - HOUSE_NAME=My Home
+    #   - HOUSE_KEYWORDS=Home

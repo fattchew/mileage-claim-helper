@@ -158,7 +158,7 @@
             <input type="password" id="setApiKey" placeholder="AIza..." autocomplete="off" />
             <button type="button" id="btnToggleKey" class="btn btn-ghost btn-sm">Show</button>
           </div>
-          <small>Stored only in your browser's localStorage. Used directly with Gemini API (<code>store: false</code>).</small>
+          <small id="storageNote">Stored locally in your browser's localStorage. Used directly with Gemini API (<code>store: false</code>).</small>
         </div>
 
         <div class="field">
@@ -194,7 +194,10 @@
         <div class="field">
           <label for="setTemplateFile">Custom Excel Template (Optional)</label>
           <input type="file" id="setTemplateFile" accept=".xlsx" />
-          <small id="templateStatus">Using built-in template: <code>templates/MILEAGE CLAIM.xlsx</code></small>
+          <div class="input-row" style="align-items:center;">
+            <small id="templateStatus" style="flex:1;">Using built-in template: <code>templates/MILEAGE CLAIM.xlsx</code></small>
+            <button type="button" id="btnResetTemplate" class="btn btn-ghost btn-sm hidden">Reset to Built-in</button>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
