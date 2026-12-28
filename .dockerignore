@@ -1,0 +1,11 @@
+samples/
+server.ps1
+start.bat
+README.md
+CHANGELOG.md
+docker-compose.yml
+.git/
+.github/
+.gitignore
+.env
+.env.*

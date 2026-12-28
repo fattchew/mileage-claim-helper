@@ -1,0 +1,8 @@
+samples/
+.env
+.env.*
+*.log
+MILEAGE CLAIM_*.xlsx
+TransactionHistory*
+.DS_Store
+Thumbs.db

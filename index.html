@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monthly Mileage Claim Helper</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="vendor/jszip.min.js" defer></script>
+  <script src="vendor/xlsx.full.min.js" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🚗</span>
+        <div>
+          <h1>Mileage Claim Helper</h1>
+          <p class="subtitle">Waze Screenshots + Touch 'n Go + Parking → Excel</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btnSettings" class="btn btn-secondary" type="button">⚙ Settings</button>
+        <button id="btnExport" class="btn btn-primary" type="button" disabled>⬇ Export Excel</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="statusBanner" class="banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Step 1: Upload Zones -->
+    <section class="card upload-section" aria-label="Upload monthly files">
+      <div class="section-header">
+        <h2>1. Drop Monthly Files</h2>
+        <div class="header-actions">
+          <button id="btnClearFiles" class="btn btn-ghost btn-sm" type="button">Clear Files</button>
+          <button id="btnAnalyze" class="btn btn-primary" type="button" disabled>✨ Analyze &amp; Match</button>
+        </div>
+      </div>
+
+      <div class="drop-grid">
+        <div class="drop-zone" id="dropWaze" tabindex="0" role="button" aria-label="Upload Waze screenshots or Google Photos ZIP">
+          <input type="file" id="inputWaze" multiple accept="image/*,.zip" hidden />
+          <div class="drop-icon">🗺️</div>
+          <div class="drop-title">Waze Screenshots</div>
+          <div class="drop-hint">Images or Google Photos <code>.zip</code></div>
+          <div class="file-badge" id="badgeWaze">0 files</div>
+        </div>
+
+        <div class="drop-zone" id="dropTng" tabindex="0" role="button" aria-label="Upload Touch n Go statement">
+          <input type="file" id="inputTng" accept=".xls,.xlsx,.csv,.pdf" hidden />
+          <div class="drop-icon">🛣️</div>
+          <div class="drop-title">Touch 'n Go Statement</div>
+          <div class="drop-hint"><code>.xls</code>, <code>.xlsx</code>, <code>.csv</code>, or <code>.pdf</code></div>
+          <div class="file-badge" id="badgeTng">No file</div>
+        </div>
+
+        <div class="drop-zone" id="dropParking" tabindex="0" role="button" aria-label="Upload parking receipts">
+          <input type="file" id="inputParking" multiple accept="image/*,.pdf" hidden />
+          <div class="drop-icon">🅿️</div>
+          <div class="drop-title">Parking Receipts</div>
+          <div class="drop-hint">Receipt photos or multi-page <code>.pdf</code></div>
+          <div class="file-badge" id="badgeParking">0 files</div>
+        </div>
+      </div>
+
+      <div id="progressWrap" class="progress-wrap hidden">
+        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+        <div id="progressText" class="progress-text">Preparing...</div>
+      </div>
+    </section>
+
+    <!-- Step 2: Summary Strip -->
+    <section class="kpi-strip" aria-label="Claim summary">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Legs</div>
+        <div class="kpi-value" id="kpiLegs">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Mileage</div>
+        <div class="kpi-value" id="kpiKm">0 km</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Toll</div>
+        <div class="kpi-value" id="kpiToll">RM 0.00</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Parking</div>
+        <div class="kpi-value" id="kpiParking">RM 0.00</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Unmatched (Claim Days)</div>
+        <div class="kpi-value" id="kpiUnmatched">0</div>
+      </div>
+    </section>
+
+    <!-- Step 3: Review & Edit Table -->
+    <section class="card review-section" aria-label="Review and edit trips">
+      <div class="section-header">
+        <h2>2. Review &amp; Edit Trips</h2>
+        <div class="header-actions">
+          <button id="btnAddLeg" class="btn btn-secondary btn-sm" type="button">+ Add Leg</button>
+          <button id="btnRechain" class="btn btn-secondary btn-sm" type="button" title="Re-chain From = previous Destination for every day">🔗 Re-chain</button>
+          <button id="btnRematch" class="btn btn-secondary btn-sm" type="button" title="Re-run TnG toll &amp; parking auto-matching">🔄 Re-match Tolls</button>
+        </div>
+      </div>
+
+      <div id="limitWarning" class="banner banner-warn hidden">
+        ⚠️ You have more than 77 legs. Your Excel template has 77 pre-numbered rows — only the first 77 will be exported.
+      </div>
+
+      <div class="table-wrap">
+        <table class="trips-table">
+          <thead>
+            <tr>
+              <th class="col-no">#</th>
+              <th class="col-img">Img</th>
+              <th class="col-from">From</th>
+              <th class="col-dest">Destination</th>
+              <th class="col-km">KM</th>
+              <th class="col-toll">Toll (RM)</th>
+              <th class="col-park">Parking (RM)</th>
+              <th class="col-remark">Remark</th>
+              <th class="col-act"></th>
+            </tr>
+          </thead>
+          <tbody id="tripsBody">
+            <tr class="empty-row">
+              <td colspan="9">Drop your Waze screenshots, TnG statement, and parking receipts above — or click <strong>+ Add Leg</strong> to enter a trip manually.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Unmatched Tolls & Parking Drawer -->
+    <section id="unmatchedSection" class="card unmatched-section hidden" aria-label="Unmatched tolls and parking">
+      <div class="section-header">
+        <h2>Unmatched Tolls &amp; Parking on Claim Days</h2>
+        <span class="hint-text">Assign to a leg below, or ignore personal tolls.</span>
+      </div>
+      <div id="unmatchedList" class="unmatched-list"></div>
+    </section>
+  </main>
+
+  <!-- Settings Dialog -->
+  <dialog id="settingsDialog" class="modal">
+    <form method="dialog" id="settingsForm" class="modal-content">
+      <div class="modal-header">
+        <h3>Settings</h3>
+        <button type="button" class="icon-btn" id="btnCloseSettings" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="setApiKey">Gemini API Key</label>
+          <div class="input-row">
+            <input type="password" id="setApiKey" placeholder="AIza..." autocomplete="off" />
+            <button type="button" id="btnToggleKey" class="btn btn-ghost btn-sm">Show</button>
+          </div>
+          <small>Stored only in your browser's localStorage. Used directly with Gemini API (<code>store: false</code>).</small>
+        </div>
+
+        <div class="field">
+          <label for="setModel">Gemini Model</label>
+          <select id="setModel">
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen (Recommended — high accuracy)</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Faster &amp; lower cost)</option>
+          </select>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="setOfficeName">Office Name (for Excel)</label>
+            <input type="text" id="setOfficeName" />
+          </div>
+          <div class="field">
+            <label for="setOfficeKeywords">Waze Office Keywords</label>
+            <input type="text" id="setOfficeKeywords" placeholder="Work, Office" />
+          </div>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="setHouseName">House Name (for Excel)</label>
+            <input type="text" id="setHouseName" />
+          </div>
+          <div class="field">
+            <label for="setHouseKeywords">Waze House Keywords</label>
+            <input type="text" id="setHouseKeywords" placeholder="Home" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="setTemplateFile">Custom Excel Template (Optional)</label>
+          <input type="file" id="setTemplateFile" accept=".xlsx" />
+          <small id="templateStatus">Using built-in template: <code>templates/MILEAGE CLAIM.xlsx</code></small>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnCancelSettings">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btnSaveSettings">Save Settings</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Image Lightbox Dialog -->
+  <dialog id="lightboxDialog" class="modal lightbox-modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="lightboxTitle">Preview</h3>
+        <button type="button" class="icon-btn" id="btnCloseLightbox" aria-label="Close">✕</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightboxImg" alt="Screenshot preview" />
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

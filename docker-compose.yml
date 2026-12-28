@@ -1,0 +1,10 @@
+services:
+  mileage-claim-helper:
+    build: .
+    container_name: mileage-claim-helper
+    ports:
+      - "8765:8080"
+    restart: unless-stopped
+    volumes:
+      # Swap MILEAGE CLAIM.xlsx anytime without rebuilding the container
+      - ./templates:/usr/share/nginx/html/templates:ro
